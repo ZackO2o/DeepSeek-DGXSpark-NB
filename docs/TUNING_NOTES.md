@@ -69,3 +69,6 @@ Every knob below was A/B benchmarked on our 4× DGX Spark cluster and **provably
 | `DS41_MHC_SIDE_STREAM=3` | No gain over default `mode=1` | **Keep Default `1`** |
 | Custom `B2 Adapter` (`train_p33b_b2_adapter.py` on 25 `T=1.0` episodes / 9,453 rows) | Strict 5-fold OOF `top1_acc` `72.42% → 72.25%`, `E[acc]@K=5` `-0.0085` (built-in DSpark calibration already fits `wob-l10-35` tightly) | **REJECTED (Data-Driven)** |
 | `W1W3_M96 / W1W3_P16A / W2_L2PIN / DISCARD_L2` | Upstream GB10 silicon receipts confirm all 4 are slower on GB10 | **SKIPPED** |
+| `DS41_CERT_HI4_LOW_M=1` | Tanked `C=1` Cold Prose **`-41%`** (`95.83 → 56.68 tok/s`) on GB10 | **REJECTED** |
+| `DS41_SAM_CHAIN_MAX_B=4` or `8` | Graph-shape thrashing at `C=8`: dropped `C=8` Mix `261.6 → 242.9–247.1 tok/s` | **REJECTED** *(Keep default `2`)* |
+| `Engram 22–24 GiB` (`6.29M` KV) vs `20 GiB` (`8.39M` KV) | `22–24 GiB` drops idle `MemAvailable` to `5.6–5.9 GiB` without beating `20 GiB` (`7.99–8.57 GiB` idle) on `C=1` or `C=8` Code | **20 GiB Sweet Spot Selected** |

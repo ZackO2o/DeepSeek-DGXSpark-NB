@@ -16,7 +16,7 @@
 
 **English** · [简体中文](README_ZH.md)
 
-[Overview Graphic](#championship-overview) · [Leaderboard](#1-leaderboard-showdown-sparkmodelbench-tp4-512gb) · [Certification](#2-production-certification-intelligence-multi-agent-4×131k--anti-livelock) · [Architecture](#architecture--optimization-stack) · [Quickstart](#quickstart-deployment) · [Tuning Notes](docs/TUNING_NOTES.md)
+[Overview Graphic](#championship-overview) · [Dual-Profile `ultra8+` Switch](#dual-profile-one-click-switch-ultra8-vs-max64) · [Leaderboard](#1-leaderboard-showdown-sparkmodelbench-tp4-512gb) · [Certification](#2-production-certification-intelligence-multi-agent-4×131k--anti-livelock) · [Architecture](#architecture--optimization-stack) · [Quickstart](#quickstart-deployment) · [Tuning Notes](docs/TUNING_NOTES.md)
 
 </div>
 
@@ -38,6 +38,30 @@
 | **64K Cold Prefill (`sparkDash`)** | **`15,645 tok/s`** (`TTFT 4.278 s`) | Matches official `Driver 595` (`4.27 s`) while staying risk-free on stock **`Driver 580`** |
 | **Multi-Session `4×131K` Needle** | **`523,474` active tokens · `4/4 PASS` · `0` leaks** | Turn-2 prefix reuse TTFT drops `41.5–45.6 s →` **`0.21–0.44 s`** (**`100×–204×`** speedup) |
 | **24/7 Stability & Fabric** | **`60–65 W` · `76–84°C`** · **`0 / 16` RDMA errors** | Zero thermal throttle · Zero crashes after UEFI `0ACUM028` EC/SoC/PD firmware cure |
+
+---
+
+## Dual-Profile One-Click Switch (`ultra8+` vs `max64`)
+
+Built-in profile switcher [`scripts/switch-profile.sh`](scripts/switch-profile.sh) lets you flip cleanly between **8-User Ultra-Performance (`ultra8`)** and **64-Slot High-Concurrency (`max64`)** in a single command (`./scripts/switch-profile.sh ultra8 | max64 | status`).
+
+### Why `ultra8+` Unlocks Extra Performance (Verified by 7-Way Controlled A/B)
+In the stock `max64` (`DS41_MAX_SLOTS=64`) configuration, `64` slots exceed the `BINV=1` `40 MiB` budget and silently **disable `HFD-1214` (L2-Resident Hippocampal Fast-Weights)**, while `12.58M` KV reserves `11.05 GiB/node`. By specializing for an 8-user team with **`16` slots = `8 active + 8 dedicated PREFIX_PARK hot slots`** (avoiding slot-eviction collapse when all 8 users talk concurrently!) and applying the minimal 2-constant patch ([`patches/ultra8-plus.patch`](patches/ultra8-plus.patch)):
+- **Unlocks Full High-Rank `R=32` `HFD-1214`** across all `16/16` slots (`32.55 MiB`, `0 B RoCE`, `0-ULP` lossless)
+- **Expands Engram Hot Cache from `16 → 20 GiB/node` (`80 GiB` / `275.5M` rows cluster-wide, ~39.5% RAM-resident)** while keeping **`8.39M` KV** (`8× 1M` or `16× 512K`) and **`~8.0–8.6 GiB` idle / `6.04–6.64 GiB` torture-min `MemAvailable`**
+- **Enables `DS41_ENGRAM_DRAFT_PREFETCH_L14=1`** (hides L14 NVMe latency across `C=2..8` without saturating NVMe QD)
+
+| Isolated A/B Benchmark (`T=0.0`, identical suite) | `max64` Baseline (`64` slots · `16G` Engram · `HFD OFF`) | **`ultra8+` (`Exp B`)** (`16` slots · `R=32` HFD · `20G` Engram · `L14_MULTI=1`) | Verified Gain |
+| :--- | ---: | ---: | :---: |
+| **`C=1` Cold Prose** | `95.83 tok/s` | **`101.50 tok/s`** | **`+5.9%`** |
+| **`C=1` Warm Prose** | `96.63 tok/s` | **`102.63 tok/s`** | **`+6.2%`** |
+| **`C=1` Code Generation** | `93.81 tok/s` | **`108.34 tok/s`** | **`+15.5%`** |
+| **`C=8` Mixed Concurrent (Agg / User)** | `253.19` (`33.61`/u) | **`261.58 tok/s`** (`34.66`/u) | **`+3.3%`** |
+| **`C=8` Turn-2 Multi-Turn Reuse** | `239.68` (`32.54`/u) | **`265.82 tok/s`** (`36.46`/u) | **`+10.9%`** |
+| **`C=8` Concurrent Code (Agg / User)** | `293.81` (`39.22`/u) | **`315.78 tok/s`** (`42.64`/u) | **`+7.5%`** |
+| **4-Node Min `MemAvailable` (718K KV Torture)** | `6,036–6,681 MiB` | **`6,041–6,644 MiB`** (`0/16` RDMA errs · `77–84°C`) | **2× Watchdog Floor** |
+
+> **6-Suite `ultra8+` Production Torture Certification (100% PASS)**: Math/Code/Tool-Call `PASS` · `BINV=1` C=1 vs C=8 **`656/656` chars bit-exact** · 8-Agent × 3-Turn **`8/8` PASS (`0` leaks)** · **`8× 64K` (`507,560` active KV) Concurrent Needle `8/8` PASS (`31.8×–172.2×` Turn-2 reuse)** · **`4× 180K` (`718,404` active KV) `4/4` PASS** · **`342,830`-token Single Needle `PASS` (`14,727 tok/s`)** · `20×` TCP Abort Storm + `60s` continuous `C=8` soak **`88/88` OK (`0` errors, `280.0 tok/s` sustained)**.
 
 ---
 
@@ -138,7 +162,8 @@ apt-get update && apt-get install -y libcublas-13-5 cuda-cudart-13-5
 
 git clone https://github.com/christopherowen/dgx-spark-networking.git /root/dgx-spark-networking && git -C /root/dgx-spark-networking checkout 6838c9b
 git clone https://github.com/knapcio/ds41-fast.git /root/ds41-fast && git -C /root/ds41-fast checkout 1b24858
-bash scripts/apply_4verb_patch.sh /root/ds41-fast/scripts/cluster_4x_start.sh
+# Apply ultra8+ patch (4-verb regex + R=32 HFD-1214 40 MiB budget + 24 GiB Engram ceiling):
+git -C /root/ds41-fast apply /path/to/patches/ultra8-plus.patch
 
 cd /root/ds41-fast && make clean
 NVCC=/usr/local/cuda-13.5/bin/nvcc SPARKNET_DIR=/root/dgx-spark-networking make lib-cuda -j "$(nproc)"
@@ -158,9 +183,14 @@ python3 /root/ds41-fast/tools/build_corpus_suffix_p28b.py \
 cp systemd/gpu-clock-lock.service systemd/roce-pcie-tune.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now gpu-clock-lock.service roce-pcie-tune.service
 
-# Rank 0 (configure IPs in cluster.conf, nodes-ring4.local.json, and ds41-cluster-boot.sh):
-cp configs/cluster.conf.example /root/ds41-fast/cluster.conf
+# Rank 0 (install profiles & one-click profile switcher):
+mkdir -p /root/ds41-fast/profiles
+cp configs/profiles/ultra8.conf.example /root/ds41-fast/profiles/ultra8.conf
+cp configs/profiles/max64.conf.example  /root/ds41-fast/profiles/max64.conf
+install -m 0755 scripts/switch-profile.sh /root/ds41-fast/scripts/switch-profile.sh
 cp configs/nodes-ring4.example.json /root/ds41-fast/nodes-ring4.local.json
+# Edit IPs in profiles/*.conf and nodes-ring4.local.json, then switch profile in one command:
+/root/ds41-fast/scripts/switch-profile.sh ultra8   # or: max64 / status
 install -m 0755 scripts/ds41-cluster-boot.sh /usr/local/bin/ds41-cluster-boot.sh
 cp systemd/ds41-cluster.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now ds41-cluster.service
@@ -191,9 +221,10 @@ Full forensic logs and rejected A/B experiments are in **[docs/TUNING_NOTES.md](
 │   └── championship-overview-zh.png       # High-DPI visual overview & benchmark chart (ZH)
 ├── README.md / README_ZH.md               # Bilingual deployment guides (EN / ZH)
 ├── docs/TUNING_NOTES.md & _ZH.md          # Engineering deep dive & rejected-knob ledger
-├── configs/                               # Sanitized cluster.conf & Ring4 fabric templates
+├── configs/                               # Sanitized cluster.conf, profiles (ultra8 / max64) & Ring4 templates
+├── patches/ultra8-plus.patch              # Minimal 2-constant patch (R=32 HFD-1214 & 24G Engram ceiling)
 ├── systemd/                               # Persistent GPU clock, PCIe MRRS 4096B & auto-boot units
-└── scripts/                               # Boot wrapper, 4-verb patch & benchmark/cert suite
+└── scripts/                               # switch-profile.sh, boot wrapper, 4-verb patch & cert suite
 ```
 
 Released under **[MIT License](LICENSE)**. Upstream engines and weights ([`knapcio/ds41-fast`](https://github.com/knapcio/ds41-fast), [`christopherowen/dgx-spark-networking`](https://github.com/christopherowen/dgx-spark-networking), [`DeepSeek-V4.1-Flash`](https://huggingface.co/deepseek-ai)) retain their respective licenses.

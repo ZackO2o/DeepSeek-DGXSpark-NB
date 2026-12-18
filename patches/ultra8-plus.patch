@@ -1,0 +1,52 @@
+diff --git a/include/ds41_engram_prewarm.hpp b/include/ds41_engram_prewarm.hpp
+index cebde0a..9c21f05 100644
+--- a/include/ds41_engram_prewarm.hpp
++++ b/include/ds41_engram_prewarm.hpp
+@@ -76,7 +76,7 @@ inline constexpr size_t   kHardRamFloorMiB           = static_cast<size_t>(ds41:
+ inline constexpr size_t   kDefaultSafetyFloorMiB     = 14336u; // 14 GiB legacy pre-runtime headroom default
+ inline constexpr size_t   kPostRuntimeSafetyFloorMiB = 9216u;  // Pass 26D: 9 GiB post-runtime headroom (>= 1 GiB above 8 GiB hard floor)
+ inline constexpr size_t   kMinSafeCacheMiB           = 256u;   // Minimum safe cache under tight RAM (if >= hard floor)
+-inline constexpr size_t   kMaxAutoCacheMiB        = 16384u; // 16 GiB/node -> 64 GiB cluster-wide (~31% of 203 GB)
++inline constexpr size_t   kMaxAutoCacheMiB        = 24576u; // Up to 24 GiB/node (96 GiB cluster-wide), still clamped by hard RAM safety floor
+ inline constexpr size_t   kAutoSizeGranularityMiB = 64u;    // Clean 64 MiB alignment when >= 64 MiB
+ 
+ inline constexpr uint32_t kDefaultPrewarmMaxGapPages  = 16u;               // 64 KiB gap coalescing window
+diff --git a/scripts/cluster_4x_start.sh b/scripts/cluster_4x_start.sh
+index 216133d..bd2b8e6 100755
+--- a/scripts/cluster_4x_start.sh
++++ b/scripts/cluster_4x_start.sh
+@@ -301,8 +301,8 @@ validate_config() {
+     done
+   fi
+   validate_peer_list DS41_PEERS_RAIL1 "${PEER_LIST_R1[@]}"
+-  [[ "$DS41_VERBS" =~ ^[A-Za-z0-9_]+:[0-9]+,[A-Za-z0-9_]+:[0-9]+$ ]] \
+-    || die "DS41_VERBS must be exactly two <ib_dev>:<gid_idx> pairs (got '$DS41_VERBS')"
++  [[ "$DS41_VERBS" =~ ^[A-Za-z0-9_]+:[0-9]+(,[A-Za-z0-9_]+:[0-9]+){1,3}$ ]] \
++    || die "DS41_VERBS must be 2-4 <ib_dev>:<gid_idx> pairs (got '$DS41_VERBS')"
+   valid_port "$DS41_PORT" || die "DS41_PORT must be 1..65535 (got '$DS41_PORT')"
+   for n in DS41_MAX_SLOTS DS41_KV_TOKENS DS41_MAX_MODEL_LEN DS41_MIN_FREE_MIB DS41_HEALTH_TIMEOUT DS41_STOP_TIMEOUT; do
+     valid_uint "${!n}" || die "$n must be a non-negative decimal integer (got '${!n}')"
+@@ -350,8 +350,8 @@ validate_config() {
+         valid_uint "${p#*=}" && (( ${p#*=} >= HARD_MEM_FLOOR_MIB )) \
+           || die "DS41_ENGRAM_SAFETY_FLOOR_MIB must be >= ${HARD_MEM_FLOOR_MIB} MiB" ;;
+       DS41_ENGRAM_CACHE_MIB=*)
+-        [[ "${p#*=}" == auto ]] || { valid_uint "${p#*=}" && (( ${p#*=} <= 16384 )); } \
+-          || die "DS41_ENGRAM_CACHE_MIB must be auto or 0..16384" ;;
++        [[ "${p#*=}" == auto ]] || { valid_uint "${p#*=}" && (( ${p#*=} <= 24576 )); } \
++          || die "DS41_ENGRAM_CACHE_MIB must be auto or 0..24576" ;;
+       DS41_KV_PACKED_ONLY=*|DS41_BATCH_INVARIANT_EXACT=*|DS41_CDFP16_RS=*|DS41_W2_DIRECT_MR_CDFP16=*|DS41_SPEC_MEM=*)
+         [[ "${p#*=}" =~ ^[01]$ ]] || die "${p%%=*} must be 0 or 1" ;;
+     esac
+diff --git a/src/runtime/22_init_lifecycle.cuh b/src/runtime/22_init_lifecycle.cuh
+index 58eba57..2f70e46 100644
+--- a/src/runtime/22_init_lifecycle.cuh
++++ b/src/runtime/22_init_lifecycle.cuh
+@@ -942,7 +942,7 @@ bool Ds41Tp4Runtime::init(
+     hfd_cfg_ = ds41::hfd::default_config_from_env(cfg_.max_slots);
+     hfd_upd_pending_ = false;
+     if (hfd_cfg_.enabled && weights_->has_dspark() && weights_->head_weight().valid()) {
+-        const size_t kHfdBudgetBytes = 18u * 1024u * 1024u;
++        const size_t kHfdBudgetBytes = 40u * 1024u * 1024u;
+         int32_t hfd_rank = ds41::hfd::kRankHigh;
+         int32_t hfd_slots = cfg_.max_slots;
+         const size_t bytes_r32 = ds41::hfd::slot_state_bytes(head_rows, ds41::hfd::kRankHigh);

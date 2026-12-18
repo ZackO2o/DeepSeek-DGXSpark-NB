@@ -1,0 +1,51 @@
+# ==============================================================================
+# Profile: max64 (High-Concurrency General Profile — Release 1218)
+# - 64 slots, 12.58M KV tokens (~11.05 GiB/node), 16 GiB/node Engram (64 GiB)
+# - Designed for 16-64 burst concurrency (475.9 @ C=16, 618.1 tok/s @ C=32)
+# Replace RFC 5737 placeholder IPs (198.51.100.11..14) with your management IPs.
+# ==============================================================================
+
+DS41_HOSTS=(198.51.100.11 198.51.100.12 198.51.100.13 198.51.100.14)
+DS41_PEERS=198.51.100.11:29610,198.51.100.12:29610,198.51.100.13:29610,198.51.100.14:29610
+DS41_VERBS=rocep1s0f0:3,roceP2p1s0f0:3,rocep1s0f1:3,roceP2p1s0f1:3
+DS41_PORT=8199
+DS41_MAX_SLOTS=64
+DS41_KV_TOKENS=12582912
+DS41_MAX_MODEL_LEN=1048576
+DS41_ENGRAM_SAFETY_FLOOR_MIB=4096
+DS41_MIN_FREE_MIB=3072
+DS41_PREBOOT_COMPACT=1
+DS41_VISION=1
+DS41_CUDA_LIB_DIR=/usr/local/cuda-13.5/lib64
+
+DS41_ENV=(
+  DS41_SPEC_K=5
+  DS41_DRAFT_MAX=8
+  DS41_DSPARK_INT4_HEAD=1
+  DS41_CORPUS_SUFFIX_PATH=/root/models/ds41-pack-tp4/ds41_corpus_suffix.bin
+  DS41_SPEC_MEM=1
+  DS41_SPEC_MEM_PATH=/root/models/ds41-pack-tp4/ds41_spec_memory.bin
+  DS41_ENGRAM_CACHE_MIB=16384
+  DS41_DRIVER_BURST_CAP_US=12000
+  DS41_PREFIX_PARK=1
+  DS41_SPARKNET_MAP=/root/ds41-fast/nodes-ring4.local.json
+  DS41_SPARKNET_SINGLE_LANE_MAX_BYTES=2048
+  SPARKNET_ROCE_PROXY_CPU=fast
+  SPARKNET_ROCE_PROXY_RT_PRIO=50
+  SPARKNET_ROCE_QP_TIMEOUT=10
+  SPARKNET_ROCE_IDLE_SPIN_MS=2000
+  DS41_CPU_DMA_LATENCY_ZERO=1
+  DS41_CTRL_SPIN=1
+  DS41_PP_P41H_PRIME_TMA=1
+  DS41_PP_P41H_W2_FRESH=1
+  DS41_PP_P41H_INDEX_SCALE=1
+  DS41_PP_P41H_KV_OVERLAP=1
+  DS41_PP_P41H_SPLIT_SCAN=1
+  DS41_PP_P39E_OVERLAP=1
+  DS41_PP_P39E_TX_STAGE=1
+  DS41_PP_P39E_ROUTER=1
+  DS41_PP_M1_STAGED_P24A=1
+  DS41_PP_M1_BANDS=10
+)
+
+DS41_EXTRA_ARGS=(--allow-remote-bind)

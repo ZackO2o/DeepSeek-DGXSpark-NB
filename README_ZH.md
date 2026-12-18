@@ -16,7 +16,7 @@
 
 [English](README.md) · **简体中文**
 
-[全景大图](#全景数据与架构一图看懂) · [榜单对标](#一全网榜单横向对标sparkmodelbench-tp4-512gb) · [生产认证](#二生产级地狱认证智力多-agent4×131k-捞针与防死机) · [核心架构](#三核心架构与优化栈) · [快速部署](#四快速复现部署指南) · [深度调优手记](docs/TUNING_NOTES_ZH.md)
+[全景大图](#全景数据与架构一图看懂) · [双档开关 `ultra8+`](#双档一键开关ultra8-8人极致档-vs-max64-高并发档) · [榜单对标](#一全网榜单横向对标sparkmodelbench-tp4-512gb) · [生产认证](#二生产级地狱认证智力多-agent4×131k-捞针与防死机) · [核心架构](#三核心架构与优化栈) · [快速部署](#四快速复现部署指南) · [深度调优手记](docs/TUNING_NOTES_ZH.md)
 
 </div>
 
@@ -38,6 +38,30 @@
 | **64K 冷预填 (`sparkDash`)** | **`15,645 tok/s`**（`TTFT 4.278 s`） | 原厂 **`Driver 580` 零风险追平官方 `Driver 595`**（`4.27 s`） |
 | **4 路并发 `131K` 大海捞针** | **`523,474` 并发活跃 token · `4/4` 命中 · `0` 串话** | 二轮长前缀复用 TTFT 从 `41.5–45.6 s →` **`0.21–0.44 s`**（**`100×–204×`** 加速） |
 | **7×24 稳定性与网络** | **`60–65 W` · `76–84°C`** · **`0 / 16` RDMA 错包** | 全程零降频 · 刷入 UEFI `0ACUM028` 彻底根治无日志硬断电 |
+
+---
+
+## 双档一键开关（`ultra8+` 8 人极致档 vs `max64` 高并发档）
+
+仓库内置一键模式切换脚本 [`scripts/switch-profile.sh`](scripts/switch-profile.sh)，一行命令即可在 **8 人团队满血极致档 (`ultra8`)** 与 **64 并发通用高吞吐档 (`max64`)** 之间无缝切换（`./scripts/switch-profile.sh ultra8 | max64 | status`）。
+
+### 为什么 `ultra8+` 能进一步榨干性能？（7 组严格控制变量 A/B 实锤）
+在默认 `max64`（`DS41_MAX_SLOTS=64`）档位下，`64` 槽超出 `BINV=1` 的 `40 MiB` 预算，导致引擎静默**禁用了 `HFD-1214`（L2 驻留海马体在线蒸馏快速权重）**，且 `12.58M` KV 占去 `11.05 GiB/节点`。面向 8 人并发团队采用 **`16` 槽 = `8 活跃并发 + 8 专属 PREFIX_PARK 热停泊位`**（彻底避免 8 人全满时历史前缀被踢空）并合入 2 行安全常数补丁（[`patches/ultra8-plus.patch`](patches/ultra8-plus.patch)）：
+- **全槽激活满血高秩 `R=32` `HFD-1214`**（`16/16` 槽、`32.55 MiB`、零 RoCE 通信、`0-ULP` 绝对无损）
+- **Engram 热缓存扩容至 `20 GiB/节点`（集群 `80 GiB` / `2.755 亿` 行，近 `39.5%` 常驻内存）**，同时保有 **`8.39M` KV**（8 人全员 1M / 16 槽全员 512K）与 **`~8.0–8.6 GiB` 空闲 / `6.04–6.64 GiB` 极限拷机最低余量**
+- **显式开启 `DS41_ENGRAM_DRAFT_PREFETCH_L14=1`**（在 `C=2..8` 全面隐藏 L14 NVMe 读延迟）
+
+| 控制变量 A/B 实测（`T=0.0`，同脚本同题） | `max64` 基线（64槽 · 16G Engram · HFD OFF） | **`ultra8+` 满血档**（16槽 · `R=32` HFD · 20G Engram · `L14_MULTI=1`） | 实测提升 |
+| :--- | ---: | ---: | :---: |
+| **`C=1` Cold Prose** | `95.83 tok/s` | **`101.50 tok/s`** | **`+5.9%`** |
+| **`C=1` Warm Prose** | `96.63 tok/s` | **`102.63 tok/s`** | **`+6.2%`** |
+| **`C=1` Code 代码生成** | `93.81 tok/s` | **`108.34 tok/s`** | **`+15.5%`** |
+| **`C=8` 混合并发（聚合 / 人均）** | `253.19`（`33.61`/人） | **`261.58 tok/s`**（`34.66`/人） | **`+3.3%`** |
+| **`C=8` Turn-2 多轮前缀复用** | `239.68`（`32.54`/人） | **`265.82 tok/s`**（`36.46`/人） | **`+10.9%`** |
+| **`C=8` 代码并发（聚合 / 人均）** | `293.81`（`39.22`/人） | **`315.78 tok/s`**（`42.64`/人） | **`+7.5%`** |
+| **4 节点极限拷机最低剩余内存（718K KV）** | `6,036–6,681 MiB` | **`6,041–6,644 MiB`**（`0/16` RDMA 错包 · `77–84°C`） | **2 倍安全水位** |
+
+> **`ultra8+` 6 大极限稳定性拷机认证（100% 全过）**：智力/代码/Tool-Call `PASS` · `BINV=1` 单路 vs 8 并发 **`656/656` 字符 100% 一致** · 8 Agent × 3 轮 **`8/8` 零串话** · **`8× 64K`（`507,560` 活跃 KV）全并发捞针 `8/8` 命中（二轮复用提速 `31.8×–172.2×`）** · **`4× 180K`（`718,404` 活跃 KV）`4/4` 命中** · **`342,830` token 单路捞针命中（`14,727 tok/s`）** · `20` 次强断风暴 + `60s` 持续 8 并发拷机 **`88/88` 全过（`0` 报错，持续 `280.0 tok/s`）**。
 
 ---
 
@@ -130,7 +154,7 @@
    ```bash
    # Rank 0（编译链）：apt-get install -y cuda-nvcc-13-5 cuda-cudart-dev-13-5 libcublas-dev-13-5
    # Rank 1..3（仅运行库）：apt-get install -y libcublas-13-5 cuda-cudart-13-5
-   bash scripts/apply_4verb_patch.sh /root/ds41-fast/scripts/cluster_4x_start.sh
+   git -C /root/ds41-fast apply /path/to/patches/ultra8-plus.patch
    cd /root/ds41-fast && make clean
    NVCC=/usr/local/cuda-13.5/bin/nvcc SPARKNET_DIR=/root/dgx-spark-networking make lib-cuda -j "$(nproc)"
    ```
@@ -144,7 +168,8 @@
 4. **安装持久化 `systemd` 服务并跑验收**：
    ```bash
    # 4 节点安装 gpu-clock-lock.service & roce-pcie-tune.service
-   # Head 节点按 configs/ 模板填入实际 IP，安装 ds41-cluster-boot.sh & ds41-cluster.service
+   # Head 节点安装 profiles/ultra8.conf、profiles/max64.conf 与 switch-profile.sh
+   /root/ds41-fast/scripts/switch-profile.sh ultra8   # 或 max64 / status
    python3 scripts/benchmark_cert_suite.py --base-url http://127.0.0.1:8199 --mode all
    ```
 
@@ -159,9 +184,10 @@
 │   └── championship-overview-zh.png       # 中文高清全景数据与架构大图
 ├── README.md / README_ZH.md               # 中英文完整部署主文档
 ├── docs/TUNING_NOTES.md & _ZH.md          # 深度调优手记与 A/B 排坑证伪账本
-├── configs/                               # 脱敏 cluster.conf 与双轨 Ring4 拓扑模板
+├── configs/                               # 脱敏 cluster.conf、双档模板（ultra8 / max64）与 Ring4 拓扑
+├── patches/ultra8-plus.patch              # 2 行安全常数补丁（R=32 HFD-1214 + 24G Engram 上限）
 ├── systemd/                               # 300-2300MHz、PCIe MRRS 4096B 与防竞态自启动服务
-└── scripts/                               # 启动包装、4-Verb 补丁与全链路压测认证脚本
+└── scripts/                               # switch-profile.sh 一键开关、启动包装与压测认证脚本
 ```
 
 本仓库配置、脚本与文档采用 **[MIT License](LICENSE)** 开源；上游引擎与模型权重遵循各自原始许可证。
