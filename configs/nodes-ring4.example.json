@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "ssh_user": "root",
+  "fabric": "cabled-ring-dual-rail",
+  "nodes": [
+    {
+      "name": "spark-01",
+      "rank": 0,
+      "management_ip": "198.51.100.11",
+      "head": true,
+      "roce_peer_hcas": {
+        "1": ["rocep1s0f1", "roceP2p1s0f1"],
+        "3": ["rocep1s0f0", "roceP2p1s0f0"]
+      },
+      "roce_subnets": {
+        "rocep1s0f0": "10.200.3.0/30",
+        "rocep1s0f1": "10.200.0.0/30",
+        "roceP2p1s0f0": "10.201.3.0/30",
+        "roceP2p1s0f1": "10.201.0.0/30"
+      }
+    },
+    {
+      "name": "spark-02",
+      "rank": 1,
+      "management_ip": "198.51.100.12",
+      "head": false,
+      "roce_peer_hcas": {
+        "0": ["rocep1s0f1", "roceP2p1s0f1"],
+        "2": ["rocep1s0f0", "roceP2p1s0f0"]
+      },
+      "roce_subnets": {
+        "rocep1s0f0": "10.200.1.0/30",
+        "rocep1s0f1": "10.200.0.0/30",
+        "roceP2p1s0f0": "10.201.1.0/30",
+        "roceP2p1s0f1": "10.201.0.0/30"
+      }
+    },
+    {
+      "name": "spark-03",
+      "rank": 2,
+      "management_ip": "198.51.100.13",
+      "head": false,
+      "roce_peer_hcas": {
+        "1": ["rocep1s0f0", "roceP2p1s0f0"],
+        "3": ["rocep1s0f1", "roceP2p1s0f1"]
+      },
+      "roce_subnets": {
+        "rocep1s0f0": "10.200.1.0/30",
+        "rocep1s0f1": "10.200.2.0/30",
+        "roceP2p1s0f0": "10.201.1.0/30",
+        "roceP2p1s0f1": "10.201.2.0/30"
+      }
+    },
+    {
+      "name": "spark-04",
+      "rank": 3,
+      "management_ip": "198.51.100.14",
+      "head": false,
+      "roce_peer_hcas": {
+        "2": ["rocep1s0f0", "roceP2p1s0f0"],
+        "0": ["rocep1s0f1", "roceP2p1s0f1"]
+      },
+      "roce_subnets": {
+        "rocep1s0f0": "10.200.2.0/30",
+        "rocep1s0f1": "10.200.3.0/30",
+        "roceP2p1s0f0": "10.201.2.0/30",
+        "roceP2p1s0f1": "10.201.3.0/30"
+      }
+    }
+  ]
+}

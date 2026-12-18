@@ -1,0 +1,12 @@
+[Unit]
+Description=ConnectX-7 PCIe MaxReadReq=4096B & Low-Latency RoCEv2 NIC Tuning
+After=network-online.target
+Before=ds41-cluster.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c "for bdf in $(lspci -D -d 15b3: | awk '{print $1}'); do setpci -s \"$bdf\" CAP_EXP+08.w=5000:7000; done; for iface in enp1s0f0np0 enp1s0f1np1 enP2p1s0f0np0 enP2p1s0f1np1; do ethtool -C \"$iface\" adaptive-rx off adaptive-tx off rx-usecs 0 tx-usecs 0 2>/dev/null || true; done"
+
+[Install]
+WantedBy=multi-user.target

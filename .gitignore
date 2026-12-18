@@ -1,0 +1,10 @@
+*.bak*
+*.log
+*.tmp
+*.key
+*.pem
+__pycache__/
+.venv/
+.DS_Store
+cluster.conf
+nodes-ring4.local.json

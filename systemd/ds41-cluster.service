@@ -1,0 +1,16 @@
+[Unit]
+Description=ds41-fast 4x DGX Spark TP4 Cluster Auto-Start
+After=network-online.target gpu-clock-lock.service roce-pcie-tune.service
+Wants=network-online.target gpu-clock-lock.service roce-pcie-tune.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/root/ds41-fast
+ExecStart=/usr/local/bin/ds41-cluster-boot.sh
+Restart=on-failure
+RestartSec=15
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target
